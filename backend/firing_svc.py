@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from backend import auth, db
 from backend import kiln_svc, stubs_humidity, stubs_thermo
+from backend import curve_svc
 
 router = APIRouter(prefix="/api/firings", tags=["firings"])
 
@@ -21,6 +22,12 @@ class FiringIn(BaseModel):
     note: str = ""
 
 
+class PromoteIn(BaseModel):
+    # 业务写锁（curve-seal）；归档互斥由服务端按窑次强制，会话标识仅留痕。
+    lock_key: str = "curve-seal"
+    session_id: str | None = None
+
+
 @router.get("")
 def list_firings(_user=Depends(auth.current_user)):
     conn = db.connect()
@@ -28,7 +35,11 @@ def list_firings(_user=Depends(auth.current_user)):
         items = db.rows(
             conn,
             """
-            SELECT f.*, k.code AS kiln_code, c.code AS cart_code, g.batch_no AS glaze_batch_no
+            SELECT f.*, k.code AS kiln_code, c.code AS cart_code, g.batch_no AS glaze_batch_no,
+              (SELECT COUNT(*) FROM curve_drafts d
+                 WHERE d.firing_id=f.id AND d.deleted=0) AS draft_count,
+              (SELECT COUNT(*) FROM curve_seals s
+                 WHERE s.firing_id=f.id) AS stamp_count
             FROM firings f
             JOIN kilns k ON k.id=f.kiln_id
             JOIN carts c ON c.id=f.cart_id
@@ -130,5 +141,21 @@ def finish_firing(firing_id: int, user=Depends(auth.current_user)):
         db.audit(conn, user["username"], "firing.finish", f"firing:{firing_id}", {})
         conn.commit()
         return db.one(conn, "SELECT * FROM firings WHERE id=?", (firing_id,))
+    finally:
+        conn.close()
+
+
+@router.post("/{firing_id}/promote")
+def promote_firing(firing_id: int, body: PromoteIn, user=Depends(auth.current_user)):
+    """升正归档闸（窑次侧写口）。
+
+    与曲线封存 /api/curves/{id}/seal 共用 curve_svc.run_promotion 这唯一升正
+    执行体——甲路径：同事务硬删采集草稿、独留一枚正式戳；失败整体回滚。
+    本路由不另写 curve_seals/curve_drafts，禁止双轨与第三路。
+    外置测温仪空桩不参与归档裁决。
+    """
+    conn = db.connect()
+    try:
+        return curve_svc.run_promotion(conn, firing_id, user, body.lock_key)
     finally:
         conn.close()

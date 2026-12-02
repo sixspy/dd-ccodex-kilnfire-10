@@ -22,10 +22,21 @@ def db_path() -> Path:
 def connect() -> sqlite3.Connection:
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def begin_immediate(conn: sqlite3.Connection) -> None:
+    """开启 SQLite 立即写事务，第一时间拿 RESERVED 锁。
+
+    用于升正归档互斥：把归档键的「检查-插入」在数据库层串行化，
+    杜绝两会话各自延迟事务里同时读到 holder=None 而双成。
+    """
+    if conn.in_transaction:
+        return
+    conn.execute("BEGIN IMMEDIATE")
 
 
 def init_schema(conn: sqlite3.Connection | None = None) -> None:
@@ -90,6 +101,15 @@ def init_schema(conn: sqlite3.Connection | None = None) -> None:
           peak_c REAL NOT NULL,
           sealed_by TEXT NOT NULL,
           sealed_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS curve_drafts (
+          id INTEGER PRIMARY KEY,
+          firing_id INTEGER NOT NULL REFERENCES firings(id),
+          draft_no TEXT NOT NULL,
+          note TEXT DEFAULT '',
+          deleted INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          UNIQUE(firing_id, draft_no)
         );
         CREATE TABLE IF NOT EXISTS inspect_lots (
           id INTEGER PRIMARY KEY,

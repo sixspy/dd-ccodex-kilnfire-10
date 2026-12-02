@@ -46,13 +46,15 @@ export function createFiringBoard() {
     </div>
     <div class="panel">
       <table>
-        <thead><tr><th>ID</th><th>窑次号</th><th>窑/车</th><th>状态</th><th>封存</th><th>峰温目标</th><th>操作</th></tr></thead>
+        <thead><tr><th>ID</th><th>窑次号</th><th>窑/车</th><th>状态</th><th>封存</th><th>旧稿计数</th><th>正式戳数</th><th>峰温目标</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="it in items" :key="it.id">
             <td>{{ it.id }}</td><td>{{ it.run_no }}</td>
             <td>{{ it.kiln_code }} / {{ it.cart_code }}</td>
             <td>{{ it.state }}</td>
             <td :class="it.sealed ? 'tag-ok' : 'tag-bad'">{{ it.sealed ? '已封' : '未封' }}</td>
+            <td :class="it.draft_count === 0 ? 'tag-ok' : 'tag-bad'">{{ it.draft_count }}</td>
+            <td :class="it.stamp_count === 1 ? 'tag-ok' : (it.stamp_count > 1 ? 'tag-bad' : '')">{{ it.stamp_count }}</td>
             <td>{{ it.target_peak_c }}</td>
             <td>
               <button class="ghost" @click="start(it.id)">起烧</button>
@@ -61,6 +63,7 @@ export function createFiringBoard() {
           </tr>
         </tbody>
       </table>
+      <p class="muted">旧稿计数即软删过滤后的可检索草稿数，升正后须为 0；正式戳数恒应 ≤1，叠影即红。</p>
     </div>`,
   });
 }

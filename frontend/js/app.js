@@ -5,6 +5,7 @@ import { createGlazeBatch } from "./views/glaze_batch.js";
 import { createCartLoad } from "./views/cart_load.js";
 import { createWarehouseBay } from "./views/warehouse_bay.js";
 import { createStubsBridge } from "./views/stubs_bridge.js";
+import { createLockContention } from "./views/lock_contention.js";
 import { createAuditLog } from "./views/audit_log.js";
 import { createHandbook } from "./views/handbook.js";
 import { createLoadingDesk } from "./views/loading_desk.js";
@@ -20,6 +21,7 @@ const tabs = [
   { id: "cart", label: "窑车装窑" },
   { id: "warehouse", label: "货位仓" },
   { id: "stubs", label: "空桩桥" },
+  { id: "locks", label: "争用锁" },
   { id: "loading", label: "装窑明细" },
   { id: "handbook", label: "窑场手册" },
   { id: "audit", label: "操作审计" },
@@ -67,6 +69,7 @@ createApp({
         case "cart": return createCartLoad();
         case "warehouse": return createWarehouseBay();
         case "stubs": return createStubsBridge();
+        case "locks": return createLockContention();
         case "loading": return createLoadingDesk();
         case "handbook": return createHandbook();
         case "audit": return createAuditLog();
